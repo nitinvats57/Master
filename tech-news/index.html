@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tech News</title>
+<style>
+:root{color-scheme:light dark}
+body{font:14px system-ui;margin:20px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+input,select,button{font:inherit;padding:5px 8px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:850px}
+th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #8884}
+th[data-k]{cursor:pointer}.read{opacity:.5}.title{font-weight:600;width:28%}
+td.n{white-space:nowrap}.star{border:0;background:none;cursor:pointer;font-size:18px}
+#err{color:#c62828}
+</style>
+<h1>Tech News</h1>
+<div class="bar">
+<input id="q" type="search" placeholder="Search keywords" aria-label="Search">
+<select id="src" aria-label="Website"><option value="">All websites</option></select>
+<label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
+<label><input id="saved" type="checkbox"> Saved only</label>
+<label><input id="unread" type="checkbox"> Hide read</label>
+<button id="reset">Reset</button><button id="refresh">Refresh</button><span id="count"></span></div>
+<p id="err"></p>
+<div class="wrap"><table><thead><tr><th>Save</th><th data-k="title">Title</th><th data-k="desc">Short description</th><th>Link</th><th data-k="date">Published</th><th data-k="domain">Domain</th></tr></thead><tbody id="rows"></tbody></table></div>
+<script>
+const $=id=>document.getElementById(id);let all=[],key='date',dir=-1;
+const load=k=>{try{return new Set(JSON.parse(localStorage[k]||'[]'))}catch{return new Set()}};
+const saved=load('saved'),read=load('read');
+const store=(k,s)=>{try{localStorage[k]=JSON.stringify([...s])}catch{}};
+const day=d=>{if(!d)return'';const x=new Date(d),p=n=>String(n).padStart(2,'0');return`${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}`};
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+ const words=$('q').value.toLowerCase().split(/\s+/).filter(Boolean),f=$('from').value,t=$('to').value;
+ const list=all.filter(a=>{const d=day(a.date),s=(a.title+' '+a.desc).toLowerCase();
+  return words.every(w=>s.includes(w))&&(!$('src').value||a.source===$('src').value)&&(!f||d&&d>=f)&&(!t||d&&d<=t)
+   &&(!$('saved').checked||saved.has(a.link))&&(!$('unread').checked||!read.has(a.link))})
+  .sort((a,b)=>dir*a[key].localeCompare(b[key]));
+ document.querySelectorAll('th[data-k]').forEach(h=>{h.textContent=h.textContent.replace(/ [▲▼]$/,'')+(h.dataset.k===key?(dir>0?' ▲':' ▼'):'')});
+ $('count').textContent=list.length+' of '+all.length+' articles';
+ $('rows').replaceChildren(...list.map(a=>{
+  const r=el('tr','',read.has(a.link)?'read':''),c=el('td',''),b=el('button',saved.has(a.link)?'★':'☆','star');
+  b.ariaLabel='Save article';b.onclick=()=>{saved.delete(a.link)||saved.add(a.link);store('saved',saved);render()};c.append(b);
+  const lc=el('td','','n'),l=el('a','Open ↗');l.href=a.link;l.target='_blank';l.rel='noopener noreferrer';
+  l.onclick=()=>{read.add(a.link);store('read',read);setTimeout(render)};lc.append(l);
+  r.append(c,el('td',a.title,'title'),el('td',a.desc),lc,el('td',day(a.date)||'Unknown','n'),el('td',a.domain,'n'));return r}));
+}
+async function get(force){
+ $('refresh').disabled=true;$('count').textContent='Loading…';$('err').textContent='';
+ try{const d=await(await fetch('/api/news'+(force?'?refresh=1':''))).json();all=d.articles;
+  if($('src').length===1)d.sources.forEach(s=>$('src').add(new Option(s,s)));
+  render();$('err').textContent=d.errors.length?'Could not load: '+d.errors.join(' | '):''}
+ catch(e){$('err').textContent='Could not load news. Is app.py running?';$('count').textContent=''}
+ $('refresh').disabled=false}
+['q','src','from','to','saved','unread'].forEach(i=>$(i).oninput=render);
+document.querySelectorAll('th[data-k]').forEach(h=>h.onclick=()=>{dir=key===h.dataset.k?-dir:h.dataset.k==='date'?-1:1;key=h.dataset.k;render()});
+$('reset').onclick=()=>{['q','src','from','to'].forEach(i=>$(i).value='');$('saved').checked=$('unread').checked=false;render()};
+$('refresh').onclick=()=>get(true);get();
+</script></html>
